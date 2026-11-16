@@ -29,8 +29,12 @@ export async function POST(req: NextRequest) {
     const entityId = id || `ent_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
 
+    const incomingProps = (rest as any).properties && typeof (rest as any).properties === 'object' ? (rest as any).properties : {};
+    const flatRest = { ...rest, ...incomingProps };
+    delete (flatRest as any).properties;
+
     const props: Record<string, any> = {
-      ...rest,
+      ...flatRest,
       id: entityId,
       name: name.trim(),
       type: type || 'Individual',
@@ -70,7 +74,11 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Entity id is required' }, { status: 400 });
     }
 
-    const cleanUpdates: Record<string, any> = { ...updates };
+    const incomingProps = (updates as any).properties && typeof (updates as any).properties === 'object' ? (updates as any).properties : {};
+    const flatUpdates = { ...updates, ...incomingProps };
+    delete (flatUpdates as any).properties;
+
+    const cleanUpdates: Record<string, any> = { ...flatUpdates };
     cleanUpdates.updatedAt = new Date().toISOString();
 
     // In Cypher, setting null removes a property
