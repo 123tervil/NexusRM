@@ -1,14 +1,15 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { UserPlus, X, Check, Building2, User, Camera, Upload, Image as ImageIcon } from 'lucide-react';
-import { CustomColumnDef } from '@/lib/types';
+import { UserPlus, X, Check, Building2, User, Camera, Upload, Image as ImageIcon, ExternalLink, Mail, Phone } from 'lucide-react';
+import { CustomColumnDef, EntityNode } from '@/lib/types';
 
 interface AddEntityModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAddEntity: (data: Record<string, any>) => Promise<void>;
   customColumns: CustomColumnDef[];
+  allEntities?: EntityNode[];
 }
 
 export const AddEntityModal: React.FC<AddEntityModalProps> = ({
@@ -16,11 +17,13 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = ({
   onClose,
   onAddEntity,
   customColumns,
+  allEntities = [],
 }) => {
   const [name, setName] = useState('');
   const [type, setType] = useState<'Individual' | 'Organization' | 'Custom'>('Individual');
   const [customType, setCustomType] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [affiliatedOrgId, setAffiliatedOrgId] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [props, setProps] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,6 +82,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = ({
         name: name.trim(),
         type: finalType,
         avatarUrl: avatarUrl.trim() || undefined,
+        affiliatedOrgId: type === 'Individual' && affiliatedOrgId ? affiliatedOrgId : undefined,
         ...props,
       });
 
@@ -86,6 +90,7 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = ({
       setType('Individual');
       setCustomType('');
       setAvatarUrl('');
+      setAffiliatedOrgId('');
       setProps({});
       onClose();
     } catch (err: any) {
@@ -282,33 +287,105 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = ({
 
           {/* Individual-Specific Fields */}
           {type === 'Individual' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="form-control">
-                <label className="label py-1">
-                  <span className="label-text text-xs">Role / Title</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Executive Director, Researcher"
-                  value={props.role || ''}
-                  onChange={(e) => handlePropChange('role', e.target.value)}
-                  className="input input-bordered input-sm w-full text-xs"
-                />
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="form-control">
+                  <label className="label py-1">
+                    <span className="label-text text-xs">Role / Title</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Executive Director, Researcher"
+                    value={props.role || ''}
+                    onChange={(e) => handlePropChange('role', e.target.value)}
+                    className="input input-bordered input-sm w-full text-xs"
+                  />
+                </div>
+
+                <div className="form-control">
+                  <label className="label py-1 flex items-center justify-between">
+                    <span className="label-text text-xs">Affiliated Organization (Knowledge Graph)</span>
+                    <span className="text-[10px] text-primary font-medium">Graph Edge</span>
+                  </label>
+                  <select
+                    value={affiliatedOrgId}
+                    onChange={(e) => {
+                      const selId = e.target.value;
+                      setAffiliatedOrgId(selId);
+                      const selOrg = allEntities.find((o) => o.id === selId);
+                      handlePropChange('affiliation', selOrg ? selOrg.name : '');
+                    }}
+                    className="select select-bordered select-sm w-full text-xs"
+                  >
+                    <option value="">-- Select Organization in Graph --</option>
+                    {allEntities
+                      .filter((e) => e.type === 'Organization')
+                      .map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name} {org.sector ? `(${org.sector})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {!affiliatedOrgId && (
+                    <input
+                      type="text"
+                      placeholder="Or type custom affiliation name"
+                      value={props.affiliation || ''}
+                      onChange={(e) => handlePropChange('affiliation', e.target.value)}
+                      className="input input-bordered input-xs w-full text-[11px] mt-1.5 opacity-80"
+                    />
+                  )}
+                </div>
               </div>
 
-              <div className="form-control">
-                <label className="label py-1">
-                  <span className="label-text text-xs">Organization / Affiliation</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Acme Institute, Global Civic Lab"
-                  value={props.affiliation || ''}
-                  onChange={(e) => handlePropChange('affiliation', e.target.value)}
-                  className="input input-bordered input-sm w-full text-xs"
-                />
+              {/* Individual Contact & Link Fields */}
+              <div className="pt-2 border-t border-base-200/80 space-y-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-base-content/60 flex items-center gap-1.5">
+                  <ExternalLink className="w-3 h-3 text-primary" />
+                  <span>Contact Details & Social Links</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="form-control">
+                    <label className="label py-0.5">
+                      <span className="label-text text-[11px]">LinkedIn Profile</span>
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://linkedin.com/in/..."
+                      value={props.linkedin || ''}
+                      onChange={(e) => handlePropChange('linkedin', e.target.value)}
+                      className="input input-bordered input-xs w-full text-xs"
+                    />
+                  </div>
+
+                  <div className="form-control">
+                    <label className="label py-0.5">
+                      <span className="label-text text-[11px]">Email Address</span>
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="user@example.com"
+                      value={props.email || ''}
+                      onChange={(e) => handlePropChange('email', e.target.value)}
+                      className="input input-bordered input-xs w-full text-xs"
+                    />
+                  </div>
+
+                  <div className="form-control">
+                    <label className="label py-0.5">
+                      <span className="label-text text-[11px]">Phone Number</span>
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="+1 (555) 000-0000"
+                      value={props.phone || ''}
+                      onChange={(e) => handlePropChange('phone', e.target.value)}
+                      className="input input-bordered input-xs w-full text-xs"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           {/* Organization-Specific Fields */}
@@ -343,14 +420,14 @@ export const AddEntityModal: React.FC<AddEntityModalProps> = ({
           )}
 
           {/* Additional Dynamic Custom Fields */}
-          {relevantCustomCols.filter((c) => !['role', 'affiliation', 'sector', 'website'].includes(c.key)).length > 0 && (
+          {relevantCustomCols.filter((c) => !['role', 'affiliation', 'sector', 'website', 'linkedin', 'email', 'phone'].includes(c.key)).length > 0 && (
             <div className="pt-2 border-t border-base-200 space-y-3">
               <div className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
                 Additional Custom Fields
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {relevantCustomCols
-                  .filter((c) => !['role', 'affiliation', 'sector', 'website'].includes(c.key))
+                  .filter((c) => !['role', 'affiliation', 'sector', 'website', 'linkedin', 'email', 'phone'].includes(c.key))
                   .map((col) => (
                     <div key={col.id} className="form-control">
                       <label className="label py-1">

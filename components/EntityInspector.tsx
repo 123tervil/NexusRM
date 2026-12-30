@@ -11,7 +11,11 @@ import {
   Trash2, 
   ArrowRight, 
   Edit2,
-  Camera
+  Camera,
+  ExternalLink,
+  Mail,
+  Phone,
+  Globe
 } from 'lucide-react';
 import { 
   EntityNode, 
@@ -285,6 +289,83 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             {/* Dynamic Custom Properties */}
             {relevantCustomCols.map((col) => {
               const currentVal = isEntity ? entity?.[col.key] : coalition?.[col.key];
+
+              if (col.type === 'entity-ref' || col.key === 'affiliation') {
+                const affiliatedOrgs = relationships
+                  .filter((r) => r.sourceId === entity?.id || r.targetId === entity?.id)
+                  .map((r) => {
+                    const otherId = r.sourceId === entity?.id ? r.targetId : r.sourceId;
+                    const org = allEntities.find((e) => e.id === otherId && e.type === 'Organization');
+                    if (!org) return null;
+                    return { relId: r.id, relType: r.type, org };
+                  })
+                  .filter(Boolean) as { relId: string; relType: string; org: EntityNode }[];
+
+                return (
+                  <div key={col.id} className="form-control">
+                    <label className="label py-1 flex items-center justify-between">
+                      <span className="label-text text-xs">{col.name}</span>
+                      <span className="text-[10px] text-primary font-mono">Knowledge Graph Edge</span>
+                    </label>
+                    <div className="space-y-1.5">
+                      <select
+                        defaultValue={affiliatedOrgs[0]?.org.id || ''}
+                        onChange={async (e) => {
+                          const targetOrgId = e.target.value;
+                          for (const aff of affiliatedOrgs) {
+                            await onDeleteRelationship(aff.relId);
+                          }
+                          if (targetOrgId && entity) {
+                            const selOrg = allEntities.find((o) => o.id === targetOrgId);
+                            const edgeType = entity.role && /ceo|vp|director|president|founder|chief|head|lead/i.test(entity.role)
+                              ? 'EXECUTIVE_AT'
+                              : 'WORKS_AT';
+                            await onAddRelationship(entity.id, targetOrgId, edgeType);
+                            if (selOrg) {
+                              await handleInlinePropSave('affiliation', selOrg.name);
+                            }
+                          } else {
+                            await handleInlinePropSave('affiliation', '');
+                          }
+                        }}
+                        className="select select-bordered select-sm bg-base-100 text-xs w-full"
+                      >
+                        <option value="">-- No Affiliation (Unlinked) --</option>
+                        {allEntities
+                          .filter((e) => e.type === 'Organization')
+                          .map((org) => (
+                            <option key={org.id} value={org.id}>
+                              {org.name} {org.sector ? `(${org.sector})` : ''}
+                            </option>
+                          ))}
+                      </select>
+
+                      {affiliatedOrgs.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {affiliatedOrgs.map(({ relId, relType, org }) => (
+                            <div
+                              key={relId}
+                              className="badge badge-secondary badge-outline gap-1.5 py-2.5 px-2.5 font-medium text-xs max-w-full truncate"
+                              title={`Linked in Graph: ${org.name} via ${relType}`}
+                            >
+                              <div className="w-3.5 h-3.5 rounded overflow-hidden flex items-center justify-center bg-white border border-base-300 flex-shrink-0">
+                                {org.avatarUrl ? (
+                                  <img src={org.avatarUrl} alt={org.name} className="w-full h-full object-contain" />
+                                ) : (
+                                  <Building2 className="w-2.5 h-2.5 text-neutral" />
+                                )}
+                              </div>
+                              <span className="truncate">{org.name}</span>
+                              <span className="badge badge-xs badge-ghost text-[9px] opacity-75 font-mono">{relType}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div key={col.id} className="form-control">
                   <label className="label py-1">
@@ -303,6 +384,65 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         </option>
                       ))}
                     </select>
+                  ) : col.type === 'link' || col.key === 'linkedin' || col.key === 'website' ? (
+                    <div className="join w-full">
+                      <input
+                        type="url"
+                        defaultValue={currentVal || ''}
+                        onBlur={(e) => handleInlinePropSave(col.key, e.target.value)}
+                        placeholder={col.key === 'linkedin' ? 'https://linkedin.com/in/...' : `Enter ${col.name}`}
+                        className="input input-bordered input-sm bg-base-100 text-xs join-item flex-1"
+                      />
+                      {currentVal && (
+                        <a
+                          href={String(currentVal).startsWith('http') ? String(currentVal) : `https://${currentVal}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-outline join-item px-2.5"
+                          title={`Open ${col.name}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-primary" />
+                        </a>
+                      )}
+                    </div>
+                  ) : col.type === 'email' || col.key === 'email' ? (
+                    <div className="join w-full">
+                      <input
+                        type="email"
+                        defaultValue={currentVal || ''}
+                        onBlur={(e) => handleInlinePropSave(col.key, e.target.value)}
+                        placeholder="name@organization.com"
+                        className="input input-bordered input-sm bg-base-100 text-xs join-item flex-1"
+                      />
+                      {currentVal && (
+                        <a
+                          href={`mailto:${currentVal}`}
+                          className="btn btn-sm btn-outline join-item px-2.5"
+                          title="Send email"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-primary" />
+                        </a>
+                      )}
+                    </div>
+                  ) : col.type === 'phone' || col.key === 'phone' ? (
+                    <div className="join w-full">
+                      <input
+                        type="tel"
+                        defaultValue={currentVal || ''}
+                        onBlur={(e) => handleInlinePropSave(col.key, e.target.value)}
+                        placeholder="+1 (555) 000-0000"
+                        className="input input-bordered input-sm bg-base-100 text-xs join-item flex-1"
+                      />
+                      {currentVal && (
+                        <a
+                          href={`tel:${String(currentVal).replace(/[^0-9+]/g, '')}`}
+                          className="btn btn-sm btn-outline join-item px-2.5"
+                          title="Call phone"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-primary" />
+                        </a>
+                      )}
+                    </div>
                   ) : (
                     <input
                       type={col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text'}

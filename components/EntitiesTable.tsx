@@ -18,7 +18,11 @@ import {
   Download,
   CheckSquare,
   Square,
-  Users
+  Users,
+  ExternalLink,
+  Mail,
+  Phone,
+  Globe
 } from 'lucide-react';
 import { EntityNode, CustomColumnDef, MembershipLink, EntityRelationship, CoalitionNode } from '@/lib/types';
 
@@ -38,6 +42,8 @@ interface EntitiesTableProps {
   onDeleteColumn?: (id: string) => Promise<void>;
   onBulkAddToCoalition?: (entityIds: string[], coalitionId: string, role: string, status: string) => Promise<void>;
   onBulkDelete?: (entityIds: string[]) => Promise<void>;
+  onAddRelationship?: (sourceId: string, targetId: string, type: string) => Promise<void>;
+  onDeleteRelationship?: (id: string) => Promise<void>;
 }
 
 export const EntitiesTable: React.FC<EntitiesTableProps> = ({
@@ -56,6 +62,8 @@ export const EntitiesTable: React.FC<EntitiesTableProps> = ({
   onDeleteColumn,
   onBulkAddToCoalition,
   onBulkDelete,
+  onAddRelationship,
+  onDeleteRelationship,
 }) => {
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<string>('ALL');
@@ -382,6 +390,133 @@ export const EntitiesTable: React.FC<EntitiesTableProps> = ({
       );
     }
 
+    // 4b. Affiliated Organization (Knowledge Graph Edge)
+    if (col.type === 'entity-ref' || col.key === 'affiliation') {
+      const connectedOrgs = relationships
+        .filter((r) => r.sourceId === ent.id || r.targetId === ent.id)
+        .map((r) => {
+          const otherId = r.sourceId === ent.id ? r.targetId : r.sourceId;
+          const org = entities.find((e) => e.id === otherId && e.type === 'Organization');
+          if (!org) return null;
+          return { relId: r.id, relType: r.type, org };
+        })
+        .filter(Boolean) as { relId: string; relType: string; org: EntityNode }[];
+
+      if (isEditing) {
+        const orgOptions = entities.filter((e) => e.type === 'Organization');
+        return (
+          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <select
+              value={editValue}
+              onChange={async (e) => {
+                const targetOrgId = e.target.value;
+                setEditValue(targetOrgId);
+                // Clean up previous affiliation relationships
+                for (const aff of connectedOrgs) {
+                  if (onDeleteRelationship) await onDeleteRelationship(aff.relId);
+                }
+                if (targetOrgId) {
+                  const selectedOrg = entities.find((o) => o.id === targetOrgId);
+                  const edgeType = ent.role && /ceo|vp|director|president|founder|chief|head|lead/i.test(ent.role)
+                    ? 'EXECUTIVE_AT'
+                    : 'WORKS_AT';
+                  if (onAddRelationship) {
+                    await onAddRelationship(ent.id, targetOrgId, edgeType);
+                  }
+                  if (selectedOrg) {
+                    await onUpdateEntity(ent.id, { affiliation: selectedOrg.name });
+                  }
+                } else {
+                  await onUpdateEntity(ent.id, { affiliation: '' });
+                }
+                setEditingCell(null);
+              }}
+              onBlur={() => setEditingCell(null)}
+              autoFocus
+              className="select select-bordered select-xs w-full max-w-[210px] text-xs font-medium"
+            >
+              <option value="">-- No Affiliation (Unlinked) --</option>
+              {orgOptions.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name} {org.sector ? `(${org.sector})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      }
+
+      return (
+        <div className="flex items-center gap-1.5 group/affil">
+          {connectedOrgs.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {connectedOrgs.map(({ relId, relType, org }) => (
+                <button
+                  key={relId}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectEntity(org);
+                  }}
+                  className="badge badge-sm badge-secondary badge-outline gap-1.5 py-2.5 px-2 hover:bg-secondary hover:text-secondary-content transition-all cursor-pointer font-medium text-xs max-w-[210px] truncate"
+                  title={`Jump to Organization in Graph: ${org.name} (${relType})`}
+                >
+                  <div className="w-3.5 h-3.5 rounded overflow-hidden flex items-center justify-center bg-white border border-base-300 flex-shrink-0">
+                    {org.avatarUrl ? (
+                      <img src={org.avatarUrl} alt={org.name} className="w-full h-full object-contain" />
+                    ) : (
+                      <Building2 className="w-2.5 h-2.5 text-neutral" />
+                    )}
+                  </div>
+                  <span className="truncate">{org.name}</span>
+                  <span className="badge badge-xs badge-ghost text-[9px] opacity-75 font-mono">{relType}</span>
+                </button>
+              ))}
+            </div>
+          ) : ent.affiliation ? (
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                const match = entities.find(
+                  (o) => o.type === 'Organization' && o.name.toLowerCase() === String(ent.affiliation).toLowerCase()
+                );
+                startEditing(ent.id, col.key, match ? match.id : '');
+              }}
+              className="badge badge-sm badge-ghost gap-1 cursor-pointer hover:badge-primary text-xs"
+              title="Unlinked text: click to link to an Organization in the knowledge graph"
+            >
+              <Building2 className="w-3 h-3 opacity-60" />
+              <span>{ent.affiliation}</span>
+              <span className="text-[9px] opacity-60 italic">(unlinked)</span>
+            </span>
+          ) : (
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                startEditing(ent.id, col.key, '');
+              }}
+              className="opacity-30 italic text-xs hover:text-primary cursor-pointer"
+              title="Click to link to an Organization in the knowledge graph"
+            >
+              + Link Org
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startEditing(ent.id, col.key, connectedOrgs[0]?.org.id || '');
+            }}
+            className="opacity-0 group-hover/affil:opacity-100 p-0.5 hover:text-primary transition-opacity"
+            title="Link or change organization relationship"
+          >
+            <Edit2 className="w-2.5 h-2.5 text-base-content/50" />
+          </button>
+        </div>
+      );
+    }
+
     // 5. Standard Data Columns (text, number, date, dropdown)
     if (isEditing) {
       if (col.type === 'dropdown') {
@@ -409,7 +544,19 @@ export const EntitiesTable: React.FC<EntitiesTableProps> = ({
 
       return (
         <input
-          type={col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text'}
+          type={
+            col.type === 'number'
+              ? 'number'
+              : col.type === 'date'
+              ? 'date'
+              : col.type === 'email'
+              ? 'email'
+              : col.type === 'phone'
+              ? 'tel'
+              : col.type === 'link'
+              ? 'url'
+              : 'text'
+          }
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           onBlur={() => handleBlurOrEnter(ent.id, col.key)}
@@ -423,19 +570,135 @@ export const EntitiesTable: React.FC<EntitiesTableProps> = ({
       );
     }
 
+    const strVal = val !== undefined && val !== null ? String(val).trim() : '';
+
+    if (!strVal) {
+      return (
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            startEditing(ent.id, col.key, '');
+          }}
+          className="cursor-text hover:text-primary transition-colors opacity-30 italic text-xs py-0.5"
+          title={`Click to add ${col.name}`}
+        >
+          -
+        </div>
+      );
+    }
+
+    // Link / URL rendering
+    const isLink =
+      col.type === 'link' ||
+      col.key === 'linkedin' ||
+      col.key === 'website' ||
+      strVal.startsWith('http://') ||
+      strVal.startsWith('https://') ||
+      strVal.includes('linkedin.com/');
+
+    if (isLink) {
+      const href = strVal.startsWith('http') ? strVal : `https://${strVal}`;
+      const displayText = strVal.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+      return (
+        <div className="flex items-center gap-1.5 group/cell">
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-primary hover:underline font-medium text-xs truncate max-w-[170px]"
+            title={`Open: ${href}`}
+          >
+            <ExternalLink className="w-3 h-3 flex-shrink-0 opacity-75" />
+            <span className="truncate">{displayText}</span>
+          </a>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startEditing(ent.id, col.key, strVal);
+            }}
+            className="opacity-0 group-hover/cell:opacity-100 p-0.5 hover:text-primary transition-opacity"
+            title={`Edit ${col.name}`}
+          >
+            <Edit2 className="w-2.5 h-2.5 text-base-content/50" />
+          </button>
+        </div>
+      );
+    }
+
+    // Email rendering
+    const isEmail =
+      col.type === 'email' ||
+      col.key === 'email' ||
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(strVal);
+
+    if (isEmail) {
+      return (
+        <div className="flex items-center gap-1.5 group/cell">
+          <a
+            href={`mailto:${strVal}`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-primary hover:underline text-xs truncate max-w-[170px]"
+            title={`Send email to ${strVal}`}
+          >
+            <Mail className="w-3 h-3 flex-shrink-0 opacity-75" />
+            <span className="truncate">{strVal}</span>
+          </a>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startEditing(ent.id, col.key, strVal);
+            }}
+            className="opacity-0 group-hover/cell:opacity-100 p-0.5 hover:text-primary transition-opacity"
+            title={`Edit ${col.name}`}
+          >
+            <Edit2 className="w-2.5 h-2.5 text-base-content/50" />
+          </button>
+        </div>
+      );
+    }
+
+    // Phone rendering
+    const isPhone = col.type === 'phone' || col.key === 'phone';
+
+    if (isPhone) {
+      return (
+        <div className="flex items-center gap-1.5 group/cell">
+          <a
+            href={`tel:${strVal.replace(/[^0-9+]/g, '')}`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-primary hover:underline text-xs truncate max-w-[150px]"
+            title={`Call ${strVal}`}
+          >
+            <Phone className="w-3 h-3 flex-shrink-0 opacity-75" />
+            <span className="truncate">{strVal}</span>
+          </a>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startEditing(ent.id, col.key, strVal);
+            }}
+            className="opacity-0 group-hover/cell:opacity-100 p-0.5 hover:text-primary transition-opacity"
+            title={`Edit ${col.name}`}
+          >
+            <Edit2 className="w-2.5 h-2.5 text-base-content/50" />
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div
         onClick={(e) => {
           e.stopPropagation();
           startEditing(ent.id, col.key, val);
         }}
-        className="cursor-text hover:text-primary transition-colors"
+        className="cursor-text hover:text-primary transition-colors text-xs"
       >
-        {val !== undefined && val !== null && String(val).trim() !== '' ? (
-          <span>{String(val)}</span>
-        ) : (
-          <span className="opacity-30 italic text-xs">-</span>
-        )}
+        <span>{strVal}</span>
       </div>
     );
   };

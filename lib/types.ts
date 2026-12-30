@@ -8,7 +8,11 @@ export type ColumnType =
   | 'memberships'
   | 'relationships'
   | 'roster'
-  | 'breakdown';
+  | 'breakdown'
+  | 'link'
+  | 'email'
+  | 'phone'
+  | 'entity-ref';
 
 export interface CustomColumnDef {
   id: string;
@@ -26,6 +30,12 @@ export interface EntityNode {
   name: string;
   type: string; // e.g. 'Individual', 'Organization', etc.
   avatarUrl?: string; // photo or logo image URL
+  role?: string;
+  affiliation?: string;
+  linkedin?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
   createdAt?: string;
   updatedAt?: string;
   [key: string]: any; // dynamic custom properties directly on the node

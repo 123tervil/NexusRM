@@ -395,6 +395,10 @@ export const ManageColumnsModal: React.FC<ManageColumnsModalProps> = ({
                   className="select select-bordered select-sm text-xs"
                 >
                   <option value="text">Text (Open String)</option>
+                  <option value="entity-ref">Organization Reference (Graph Linked)</option>
+                  <option value="link">Web Link / Profile URL (e.g. LinkedIn)</option>
+                  <option value="email">Email Address</option>
+                  <option value="phone">Phone Number</option>
                   <option value="number">Number</option>
                   <option value="date">Date (YYYY-MM-DD)</option>
                   <option value="dropdown">Dropdown (Custom Choices)</option>
@@ -537,6 +541,10 @@ export const ManageColumnsModal: React.FC<ManageColumnsModalProps> = ({
                               className="select select-bordered select-xs text-xs"
                             >
                               <option value="text">Text</option>
+                              <option value="entity-ref">Organization Reference (Graph Linked)</option>
+                              <option value="link">Web Link / Profile URL</option>
+                              <option value="email">Email Address</option>
+                              <option value="phone">Phone Number</option>
                               <option value="number">Number</option>
                               <option value="date">Date</option>
                               <option value="dropdown">Dropdown</option>

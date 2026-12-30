@@ -168,6 +168,14 @@ export default function HomePage() {
       const updated = [newEntity, ...entities];
       setEntities(updated);
       syncToLocalStorage(updated, coalitions, customColumns, relationships, memberships);
+
+      // If an affiliated organization was selected, create the graph relationship edge in Neo4j
+      if (data.affiliatedOrgId) {
+        const edgeType = data.role && /ceo|vp|director|president|founder|chief|head|lead/i.test(data.role)
+          ? 'EXECUTIVE_AT'
+          : 'WORKS_AT';
+        await handleAddRelationship(newEntity.id, data.affiliatedOrgId, data.relationshipType || edgeType);
+      }
     } catch (e) {
       const fallback: EntityNode = {
         id: `ent_${Date.now()}`,
@@ -584,6 +592,8 @@ export default function HomePage() {
                 onDeleteColumn={handleDeleteColumn}
                 onBulkAddToCoalition={handleBulkAddToCoalition}
                 onBulkDelete={handleBulkDelete}
+                onAddRelationship={handleAddRelationship}
+                onDeleteRelationship={handleDeleteRelationship}
               />
             )}
 
@@ -647,6 +657,7 @@ export default function HomePage() {
         onClose={() => setIsAddEntityOpen(false)}
         onAddEntity={handleAddEntity}
         customColumns={customColumns}
+        allEntities={entities}
       />
 
       <AddCoalitionModal
